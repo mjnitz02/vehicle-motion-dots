@@ -1,0 +1,6 @@
+# gitleaks config: the built-in default ruleset.
+# https://github.com/gitleaks/gitleaks#configuration
+title = "vehicle-motion-dots gitleaks config"
+
+[extend]
+useDefault = true

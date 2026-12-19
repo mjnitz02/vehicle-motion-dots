@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Three dots down each side. Adaptive icons are 108x108 with the middle 66 always visible. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillColor="#222222"
+        android:pathData="M35,36 a5,5 0 1,0 10,0 a5,5 0 1,0 -10,0 M35,54 a5,5 0 1,0 10,0 a5,5 0 1,0 -10,0 M35,72 a5,5 0 1,0 10,0 a5,5 0 1,0 -10,0 M63,36 a5,5 0 1,0 10,0 a5,5 0 1,0 -10,0 M63,54 a5,5 0 1,0 10,0 a5,5 0 1,0 -10,0 M63,72 a5,5 0 1,0 10,0 a5,5 0 1,0 -10,0" />
+</vector>

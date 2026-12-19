@@ -1,0 +1,8 @@
+# Normalize line endings on checkin; check out with LF everywhere.
+* text=auto eol=lf
+
+# Binary assets: never diff, never eol-convert.
+*.jar   binary
+*.png   binary
+*.webp  binary
+*.apk   binary

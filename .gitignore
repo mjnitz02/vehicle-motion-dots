@@ -1,0 +1,27 @@
+# macOS
+.DS_Store
+
+# The JDK, Android SDK, Gradle caches and lint tools (scripts/tools.sh)
+.tools/
+
+# uv (tooling only, see pyproject.toml)
+.venv/
+
+# Gradle
+.gradle/
+.kotlin/
+build/
+dist/
+local.properties
+
+# Signing keys. These never belong in the repo.
+*.jks
+*.keystore
+*.p12
+
+# Editors
+.idea/
+*.iml
+.vscode/
+
+.claude/settings.local.json

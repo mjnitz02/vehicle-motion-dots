@@ -1,0 +1,62 @@
+---
+name: CodeQL
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  schedule:
+    # Mondays, 11:17 UTC. Offset from the other repos so the weekly runs don't
+    # all queue at once. The schedule matters even with PR runs: it re-analyzes
+    # existing code against newly published queries.
+    - cron: 17 11 * * 1
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+jobs:
+  analyze:
+    # `Analyze java-kotlin` and `Analyze actions` are required checks in the
+    # `main` ruleset.
+    name: Analyze ${{ matrix.language }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      # Uploading results to the Security tab needs write here; everything
+      # else stays read-only.
+      security-events: write
+      actions: read
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # CodeQL reads Kotlin by watching the compiler, so this one builds.
+          # It also caps the Kotlin version it supports. If this job starts
+          # failing after an Android Gradle plugin bump, check that first.
+          - language: java-kotlin
+            build-mode: manual
+          # The workflows under .github/workflows: script injection, missing
+          # permissions blocks, unpinned actions and the like.
+          - language: actions
+            build-mode: none
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - name: Initialize CodeQL
+        uses: github/codeql-action/init@819595899d1cfe1cc8699600736abce75d59edb3  # v4
+        with:
+          languages: ${{ matrix.language }}
+          build-mode: ${{ matrix.build-mode }}
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951  # v10.4.2
+        if: matrix.build-mode == 'manual'
+        with:
+          enable-cache: true
+      - name: Build for analysis
+        if: matrix.build-mode == 'manual'
+        run: uv run --locked task build
+      - name: Perform CodeQL analysis
+        uses: github/codeql-action/analyze@819595899d1cfe1cc8699600736abce75d59edb3  # v4
+        with:
+          category: /language:${{ matrix.language }}

@@ -1,0 +1,52 @@
+---
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+# Both job names are required checks in the `main` ruleset. Renaming a job means
+# changing the ruleset with it, or every PR waits forever.
+jobs:
+  lint:
+    name: Lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          fetch-depth: 0  # gitleaks scans history, not just the working tree
+      # Task and prek are pinned in uv.lock; ktfmt and gitleaks in scripts/tools.sh.
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951  # v10.4.2
+        with:
+          enable-cache: true
+      - run: uv sync --locked
+      # Every pre-commit hook over the whole tree (a hook that would rewrite a
+      # file fails the run), then gitleaks over the full history.
+      - run: uv run --locked task check
+  test:
+    name: Build and test
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      # gradle-wrapper.jar is a binary that every build runs. This checks it
+      # against the ones Gradle published.
+      - uses: gradle/actions/wrapper-validation@e8fca55a592a1b6a1217db26eec54c8faaf5aceb  # v6.5.0
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951  # v10.4.2
+        with:
+          enable-cache: true
+      # The JDK, Android SDK and Gradle's downloads, minus the archives they
+      # were unpacked from.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        with:
+          path: |
+            .tools/*
+            !.tools/dl
+          key: toolchain-${{ runner.os }}-${{ hashFiles('scripts/tools.sh', 'gradle/wrapper/gradle-wrapper.properties', 'app/build.gradle.kts') }}
+      - run: uv run --locked task test

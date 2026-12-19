@@ -1,0 +1,159 @@
+---
+# Task runner for local development and CI (https://taskfile.dev).
+# `task` with no arguments lists everything. CI calls these same tasks, so
+# `task <name>` behaves the same locally and in GitHub Actions.
+#
+# Task and prek are pinned in uv.lock (see pyproject.toml), so `uv run task <name>`
+# always runs the locked version. `uv tool install go-task-bin` puts a bare `task`
+# on your PATH for day-to-day use.
+#
+# Java and the Android SDK live in .tools/ and nowhere else (see scripts/tools.sh).
+# The `env:` block below is what keeps Gradle and the Android tools inside it.
+version: '3'
+
+set: [errexit, nounset, pipefail]
+
+vars:
+  APP_ID: io.github.mjnitz02.vehiclemotiondots
+  # Called by full path: Task looks commands up on the PATH it started with, so
+  # adding .tools/bin to PATH in `env:` would not change which binary runs.
+  BIN: '{{.ROOT_DIR}}/.tools/bin'
+  # The version is pinned in scripts/tools.sh and app/build.gradle.kts too.
+  APKSIGNER: '{{.ROOT_DIR}}/.tools/sdk/build-tools/36.0.0/apksigner'
+  KOTLIN_PATHS: app/src app/build.gradle.kts settings.gradle.kts
+  DEBUG_APK: app/build/outputs/apk/debug/app-debug.apk
+  UNSIGNED_APK: app/build/outputs/apk/release/app-release-unsigned.apk
+
+env:
+  JAVA_HOME: '{{.ROOT_DIR}}/.tools/jdk'
+  ANDROID_HOME: '{{.ROOT_DIR}}/.tools/sdk'
+  ANDROID_USER_HOME: '{{.ROOT_DIR}}/.tools/android-home'
+  GRADLE_USER_HOME: '{{.ROOT_DIR}}/.tools/gradle'
+
+tasks:
+  default:
+    desc: List every task
+    silent: true
+    cmds:
+      - '{{.TASK_EXE}} --list --sort none'
+
+  # ---- Setup ----
+
+  install:
+    desc: Install everything the repo needs (Task, prek, lint tools, JDK, Android SDK)
+    cmds:
+      - uv sync --locked
+      - task: tools
+      - task: toolchain
+
+  # Both do nothing when .tools/ already holds the pinned versions.
+  tools:
+    desc: Download the pinned ktfmt and gitleaks into .tools/
+    silent: true
+    cmds:
+      - scripts/tools.sh lint
+
+  toolchain:
+    desc: Download the pinned JDK and Android SDK into .tools/
+    silent: true
+    cmds:
+      - scripts/tools.sh android
+
+  # --force replaces any hook script prek would otherwise keep chaining to.
+  pre-commit-install:
+    desc: Install the git pre-commit hooks (prek)
+    cmds:
+      - uv run prek install --force
+
+  pre-commit:
+    desc: Run every pre-commit hook against all files, not just staged ones
+    cmds:
+      - uv run prek run --all-files
+
+  # ---- Linting ----
+
+  # kotlinlang-style is Kotlin's official 4-space style.
+  lint-format:
+    desc: Format Kotlin and Gradle files with ktfmt
+    aliases: [lint]
+    deps: [tools]
+    cmds:
+      - '{{.BIN}}/ktfmt --kotlinlang-style {{.KOTLIN_PATHS}}'
+
+  # Staged changes only; run by the pre-commit hook.
+  secrets:
+    desc: Scan staged changes for leaked secrets (gitleaks)
+    deps: [tools]
+    cmds:
+      - '{{.BIN}}/gitleaks git --pre-commit --staged --config .gitleaks.toml --redact --no-banner -v'
+
+  secrets-scan:
+    desc: Scan the full git history for leaked secrets (gitleaks)
+    deps: [tools]
+    cmds:
+      - '{{.BIN}}/gitleaks git --config .gitleaks.toml --redact --no-banner -v'
+
+  # Every hook in check mode over the whole tree (a hook that rewrites a file
+  # fails the run), then the history scan. CI's lint job runs exactly this.
+  check:
+    desc: What the CI lint job runs
+    cmds:
+      - task: pre-commit
+      - task: secrets-scan
+
+  # ---- Build and test ----
+
+  build:
+    desc: Build the debug APK
+    deps: [toolchain]
+    cmds:
+      - ./gradlew assembleDebug
+
+  # Android Lint needs a compiled app, so it lives here and not in the hooks.
+  test:
+    desc: Build the release APK, then run the unit tests and Android Lint (the CI gate)
+    deps: [toolchain]
+    cmds:
+      - ./gradlew assembleRelease testDebugUnitTest lintRelease
+
+  clean:
+    desc: Remove build output (delete the .tools folder by hand to remove the toolchain)
+    deps: [toolchain]
+    cmds:
+      - ./gradlew clean
+
+  # ---- Device ----
+
+  # The debug build has its own app ID, so it installs next to the released app
+  # and Obtainium never tries to update it.
+  deploy:
+    desc: Build the debug APK, install it on the connected device and open it
+    deps: [build]
+    cmds:
+      - adb install -r {{.DEBUG_APK}}
+      - adb shell am start -n {{.APP_ID}}.debug/{{.APP_ID}}.MainActivity
+
+  # ---- Release ----
+
+  # Releases are cut by the Release workflow on GitHub, which calls these two.
+  release-build:
+    desc: Build the unsigned release APK (VERSION=1.2.3)
+    deps: [toolchain]
+    requires:
+      vars: [VERSION]
+    cmds:
+      - ./gradlew assembleRelease -PappVersion={{.VERSION}}
+
+  # Separate from the build so that Gradle and its plugins never run with the
+  # signing password in their environment.
+  release-sign:
+    desc: Sign the release APK (KEYSTORE=path OUT=path, with KEYSTORE_PASSWORD exported)
+    deps: [toolchain]
+    requires:
+      vars: [KEYSTORE, OUT]
+    cmds:
+      - >-
+        {{.APKSIGNER}} sign
+        --ks "{{.KEYSTORE}}" --ks-pass env:KEYSTORE_PASSWORD
+        --out "{{.OUT}}" {{.UNSIGNED_APK}}
+      - '{{.APKSIGNER}} verify --print-certs "{{.OUT}}"'

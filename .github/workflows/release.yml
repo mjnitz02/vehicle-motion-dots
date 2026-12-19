@@ -1,0 +1,90 @@
+---
+name: Release
+# Run by hand: Actions > Release > Run workflow. Builds the tip of main, signs
+# the APK and publishes a GitHub release, which is what Obtainium watches. The
+# version comes from the existing tags, so nothing in the repo has to be bumped.
+on:
+  workflow_dispatch:
+    inputs:
+      bump:
+        description: Which part of the version to raise
+        type: choice
+        options: [patch, minor, major]
+        default: patch
+permissions:
+  contents: read
+concurrency:
+  group: release
+  cancel-in-progress: false
+jobs:
+  release:
+    name: Release
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    # Holds the signing key. Only main can deploy to it.
+    environment: release
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          fetch-depth: 0  # all tags, to find the latest release
+      - uses: gradle/actions/wrapper-validation@e8fca55a592a1b6a1217db26eec54c8faaf5aceb  # v6.5.0
+      # No caches here: a release is built only from what is pinned in the repo.
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951  # v10.4.2
+        with:
+          enable-cache: false
+      - name: Work out the next version
+        id: plan
+        env:
+          BUMP: ${{ inputs.bump }}
+        run: |
+          if [ -n "$(git tag --points-at HEAD --list 'v*')" ]; then
+            echo "::error::$(git rev-parse --short HEAD) is already released."
+            exit 1
+          fi
+          LATEST=$(git tag --list 'v[0-9]*.[0-9]*.[0-9]*' --sort=-v:refname | head -n1)
+          if [ -z "$LATEST" ]; then
+            VERSION=0.1.0
+          else
+            IFS=. read -r MAJOR MINOR PATCH <<< "${LATEST#v}"
+            case "$BUMP" in
+              major) VERSION="$((MAJOR + 1)).0.0" ;;
+              minor) VERSION="$MAJOR.$((MINOR + 1)).0" ;;
+              patch) VERSION="$MAJOR.$MINOR.$((PATCH + 1))" ;;
+              *) echo "::error::Unknown bump: $BUMP"; exit 1 ;;
+            esac
+          fi
+          echo "Latest release: ${LATEST:-none}, releasing: $VERSION"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+      - name: Build the APK
+        env:
+          VERSION: ${{ steps.plan.outputs.version }}
+        run: uv run --locked task release-build VERSION="$VERSION"
+      # The only step that sees the signing key.
+      - name: Sign the APK
+        env:
+          VERSION: ${{ steps.plan.outputs.version }}
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+        run: |
+          if [ -z "$KEYSTORE_BASE64" ] || [ -z "$KEYSTORE_PASSWORD" ]; then
+            echo "::error::The release environment has no signing key. See docs/releasing.md."
+            exit 1
+          fi
+          mkdir -p dist
+          printf '%s' "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.p12"
+          uv run --locked task release-sign \
+            KEYSTORE="$RUNNER_TEMP/release.p12" \
+            OUT="dist/vehicle-motion-dots-$VERSION.apk"
+      # Last, so the tag only exists once there is an APK to go with it.
+      - name: Create the release
+        env:
+          VERSION: ${{ steps.plan.outputs.version }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release create "v$VERSION" "dist/vehicle-motion-dots-$VERSION.apk" \
+            --target "$(git rev-parse HEAD)" \
+            --title "$VERSION" \
+            --generate-notes
