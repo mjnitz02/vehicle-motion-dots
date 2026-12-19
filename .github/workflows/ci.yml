@@ -49,4 +49,7 @@ jobs:
             .tools/*
             !.tools/dl
           key: toolchain-${{ runner.os }}-${{ hashFiles('scripts/tools.sh', 'gradle/wrapper/gradle-wrapper.properties', 'app/build.gradle.kts') }}
+          # After a change to any of those, start from the last cache and download
+          # only what's new. Maven Central rate-limits GitHub's shared runners.
+          restore-keys: toolchain-${{ runner.os }}-
       - run: uv run --locked task test
