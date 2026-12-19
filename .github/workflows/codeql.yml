@@ -53,6 +53,18 @@ jobs:
         if: matrix.build-mode == 'manual'
         with:
           enable-cache: true
+      # The cache that ci.yml's test job saves. Without it this job downloads
+      # every build dependency again, and Maven Central rate-limits GitHub's
+      # shared runners (429). Restore only: this build needs less than the test
+      # job does, so a cache saved from here would be incomplete.
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        if: matrix.build-mode == 'manual'
+        with:
+          path: |
+            .tools/*
+            !.tools/dl
+          key: toolchain-${{ runner.os }}-${{ hashFiles('scripts/tools.sh', 'gradle/wrapper/gradle-wrapper.properties', 'app/build.gradle.kts') }}
+          restore-keys: toolchain-${{ runner.os }}-
       - name: Build for analysis
         if: matrix.build-mode == 'manual'
         run: uv run --locked task build

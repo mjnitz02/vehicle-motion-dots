@@ -8,7 +8,7 @@
 # on your PATH for day-to-day use.
 #
 # Java and the Android SDK live in .tools/ and nowhere else (see scripts/tools.sh).
-# The `env:` block below is what keeps Gradle and the Android tools inside it.
+# TOOLCHAIN_ENV below is what keeps Gradle and the Android tools inside it.
 version: '3'
 
 set: [errexit, nounset, pipefail]
@@ -20,15 +20,18 @@ vars:
   BIN: '{{.ROOT_DIR}}/.tools/bin'
   # The version is pinned in scripts/tools.sh and app/build.gradle.kts too.
   APKSIGNER: '{{.ROOT_DIR}}/.tools/sdk/build-tools/36.0.0/apksigner'
+  # Prefixed to every command that runs Java. Not an `env:` block, because Task
+  # lets a variable that is already set win over those, and GitHub's runners set
+  # JAVA_HOME and ANDROID_HOME to their own copies.
+  TOOLCHAIN_ENV: >-
+    env -u ANDROID_SDK_ROOT
+    JAVA_HOME="{{.ROOT_DIR}}/.tools/jdk"
+    ANDROID_HOME="{{.ROOT_DIR}}/.tools/sdk"
+    ANDROID_USER_HOME="{{.ROOT_DIR}}/.tools/android-home"
+    GRADLE_USER_HOME="{{.ROOT_DIR}}/.tools/gradle"
   KOTLIN_PATHS: app/src app/build.gradle.kts settings.gradle.kts
   DEBUG_APK: app/build/outputs/apk/debug/app-debug.apk
   UNSIGNED_APK: app/build/outputs/apk/release/app-release-unsigned.apk
-
-env:
-  JAVA_HOME: '{{.ROOT_DIR}}/.tools/jdk'
-  ANDROID_HOME: '{{.ROOT_DIR}}/.tools/sdk'
-  ANDROID_USER_HOME: '{{.ROOT_DIR}}/.tools/android-home'
-  GRADLE_USER_HOME: '{{.ROOT_DIR}}/.tools/gradle'
 
 tasks:
   default:
@@ -107,20 +110,20 @@ tasks:
     desc: Build the debug APK
     deps: [toolchain]
     cmds:
-      - ./gradlew assembleDebug
+      - '{{.TOOLCHAIN_ENV}} ./gradlew assembleDebug'
 
   # Android Lint needs a compiled app, so it lives here and not in the hooks.
   test:
     desc: Build the release APK, then run the unit tests and Android Lint (the CI gate)
     deps: [toolchain]
     cmds:
-      - ./gradlew assembleRelease testDebugUnitTest lintRelease
+      - '{{.TOOLCHAIN_ENV}} ./gradlew assembleRelease testDebugUnitTest lintRelease'
 
   clean:
     desc: Remove build output (delete the .tools folder by hand to remove the toolchain)
     deps: [toolchain]
     cmds:
-      - ./gradlew clean
+      - '{{.TOOLCHAIN_ENV}} ./gradlew clean'
 
   # ---- Device ----
 
@@ -142,7 +145,7 @@ tasks:
     requires:
       vars: [VERSION]
     cmds:
-      - ./gradlew assembleRelease -PappVersion={{.VERSION}}
+      - '{{.TOOLCHAIN_ENV}} ./gradlew assembleRelease -PappVersion={{.VERSION}}'
 
   # Separate from the build so that Gradle and its plugins never run with the
   # signing password in their environment.
@@ -153,7 +156,7 @@ tasks:
       vars: [KEYSTORE, OUT]
     cmds:
       - >-
-        {{.APKSIGNER}} sign
+        {{.TOOLCHAIN_ENV}} {{.APKSIGNER}} sign
         --ks "{{.KEYSTORE}}" --ks-pass env:KEYSTORE_PASSWORD
         --out "{{.OUT}}" {{.UNSIGNED_APK}}
-      - '{{.APKSIGNER}} verify --print-certs "{{.OUT}}"'
+      - '{{.TOOLCHAIN_ENV}} {{.APKSIGNER}} verify --print-certs "{{.OUT}}"'
