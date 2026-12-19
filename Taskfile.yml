@@ -136,6 +136,24 @@ tasks:
       - adb install -r {{.DEBUG_APK}}
       - adb shell am start -n {{.APP_ID}}.debug/{{.APP_ID}}.MainActivity
 
+  # Adds a slow sway on top of the real sensor, so the dots can be checked at a desk.
+  # UP and RIGHT are its strength in m/s²; light turbulence is roughly 1.
+  fake-motion:
+    desc: Feed the debug app made-up motion (UP=1 RIGHT=0 HZ=0.2 SECONDS=20)
+    cmds:
+      - >-
+        adb shell am broadcast
+        -n {{.APP_ID}}.debug/{{.APP_ID}}.FakeMotionReceiver
+        --ef up {{.UP | default 1}} --ef right {{.RIGHT | default 0}}
+        --ef hz {{.HZ | default 0.2}} --ef seconds {{.SECONDS | default 20}}
+
+  # Made with the debug app's Record motion tile. recordings/ is gitignored.
+  recordings:
+    desc: Copy motion recordings from the debug app into recordings/
+    cmds:
+      - mkdir -p recordings
+      - adb pull /sdcard/Android/data/{{.APP_ID}}.debug/files/recordings/. recordings/
+
   # ---- Release ----
 
   # Releases are cut by the Release workflow on GitHub, which calls these two.

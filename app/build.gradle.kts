@@ -47,3 +47,6 @@ android {
         disable += listOf("AndroidGradlePluginVersion", "GradleDependency", "NewerVersionAvailable")
     }
 }
+
+// Tests only. The app itself has no libraries.
+dependencies { testImplementation("junit:junit:4.13.2") }

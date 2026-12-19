@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Tile and notification icon: three dots down each side. Android tints it. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M4,5 a2,2 0 1,0 4,0 a2,2 0 1,0 -4,0 M4,12 a2,2 0 1,0 4,0 a2,2 0 1,0 -4,0 M4,19 a2,2 0 1,0 4,0 a2,2 0 1,0 -4,0 M16,5 a2,2 0 1,0 4,0 a2,2 0 1,0 -4,0 M16,12 a2,2 0 1,0 4,0 a2,2 0 1,0 -4,0 M16,19 a2,2 0 1,0 4,0 a2,2 0 1,0 -4,0" />
+</vector>

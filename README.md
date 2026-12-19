@@ -3,10 +3,12 @@
 Dots at the edges of the screen that move with the vehicle you're in, to help with
 motion sickness. It's the idea behind Vehicle Motion Cues on the iPhone, for Android.
 
-**Status: just started.** The app installs, but it doesn't draw any dots yet.
+**Status: first working version.** The dots show up and move, but they haven't been
+tuned on a real ride yet.
 
-It's built for the AYN Thor (Android 13) and only tested there. The plan is one
-switch in the Quick Settings menu and as close to no settings as possible.
+It's built for the AYN Thor (Android 13) and only tested there. There's one
+switch, a Quick Settings tile, and no settings. Open the app once to allow it to
+display over other apps and to add the tile.
 
 ## Install
 
@@ -28,6 +30,8 @@ uv run task pre-commit-install   # git hooks: format and secret scan on commit
 
 uv run task build                # debug APK
 uv run task deploy               # build, install on the connected device, open it
+uv run task fake-motion          # sway the dots on the debug app without moving it
+uv run task recordings           # fetch recordings made with the debug app's tile
 uv run task test                 # release build, unit tests, Android Lint
 uv run task check                # what the CI lint job runs
 ```
