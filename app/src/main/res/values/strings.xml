@@ -1,5 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Vehicle Motion Dots</string>
+    <string name="intro">Turn the dots on and off with the Motion Dots tile in Quick Settings.</string>
+    <string name="allow_overlay">Allow display over other apps</string>
+    <string name="overlay_allowed">Permission to display over other apps: granted</string>
+    <string name="add_tile">Add the Quick Settings tile</string>
     <string name="version">Version %1$s</string>
+    <string name="tile_label">Motion Dots</string>
+    <string name="notification_title">Motion dots are on</string>
 </resources>
